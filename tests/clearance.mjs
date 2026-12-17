@@ -13,14 +13,30 @@ try {
   state.exporting=true;
   const meshes=ch.object.children.filter(o=>['Satin & wool','Merino','Tail markings','Pleated plaid'].includes(o.material?.name));
   const {skeleton}=meshes[0],pt=meshes[0].position.clone();
+  ch.resetPose();
+  const anchor=skeleton.getBoneByName('TailDrift').getWorldPosition(pt.clone());
+  const pleatCorners=[[],[]],tailRoot=[];
   const source=[],ids=[],positions=[],triangles=[];
   for(const mesh of meshes) {
     const {attributes:a,index}=mesh.geometry,base=source.length;
     for(let j=0;j<a.position.count;j++) {
-      source.push([mesh,j]);ids.push(a.skinIndex.getX(j));
-      positions.push(a.position.getX(j),a.position.getY(j),a.position.getZ(j));
+      const id=a.skinIndex.getX(j),name=skeleton.bones[id].name;
+      const x=a.position.getX(j),y=a.position.getY(j);
+      // Pick both lower corners at the height where the tail leaves the skirt.
+      if(name==='TailVent'&&Math.abs(y-anchor.y)<10/160)pleatCorners[Number(x>anchor.x)].push(source.length);
+      if(name==='Tail'||name==='TailDrift')tailRoot.push(source.length);
+      source.push([mesh,j]);ids.push(id);
+      positions.push(x,y,a.position.getZ(j));
     }
     for(const indexValue of index.array)triangles.push(base+indexValue);
+  }
+  /** Each return must reach within half a tail radius, even at full sweep. */
+  function nearTail(corner) {
+    for(const i of corner)for(const j of tailRoot) {
+      const x=positions[3*i]-positions[3*j],y=positions[3*i+1]-positions[3*j+1],z=positions[3*i+2]-positions[3*j+2];
+      if(x*x+y*y+z*z<(18/160)**2)return true;
+    }
+    return false;
   }
   const paired=[['WristL','Head'],['WristR','Head'],['WristL','Hair'],['WristR','Hair'],['WristR','Bag'],['WristL','Bag'],['WristL','Tail'],['WristR','Tail'],['FootL','Tail'],['FootR','Tail'],['FootL','FootR'],['FootL','Bag'],['FootR','Bag']];
   /** Keep attached seams separate. The wrist includes the cuff, fingers and bow. */
@@ -30,6 +46,8 @@ try {
     if(/^(Shin|Foot)/.test(k))return 'Foot'+k.at(-1);
     if(k==='TailVent'||k==='Skirt'||k.startsWith('Hem'))return 'Skirt';
     if(k.startsWith('Tail')||k.startsWith('Fluke'))return 'Tail';
+    if(k==='Hips')return 'Lining';
+    if(k.startsWith('Thigh'))return 'Thigh';
     if(k.startsWith('Hair'))return 'Hair';
     if(k.startsWith('Temple'))return 'Head';
     if(k==='Head'||k==='Bag')return k;
@@ -42,7 +60,8 @@ try {
     if(name.startsWith('Upper')&&positions[i*3+1]<1.9)return 'Sleeve'+name.at(-1);
     return labels[index];
   }
-  paired.push(['Skirt','WristL'],['Skirt','WristR'],['Skirt','Tail'],['SleeveL','Hair'],['SleeveR','Hair'],['SleeveL','Tail'],['SleeveR','Tail']);
+  paired.push(['Skirt','WristL'],['Skirt','WristR'],['Skirt','Tail'],['Skirt','Thigh'],['Lining','Tail'],
+    ['SleeveL','Hair'],['SleeveR','Hair'],['SleeveL','Tail'],['SleeveR','Tail']);
   /** Build a conservative axis-aligned hierarchy over triangles in the bind pose. */
   function tree(list) {
    const box=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
@@ -64,6 +83,7 @@ try {
    for(const key of keys)(lists[key]??=[]).push(i);
   }
   const trees=Object.fromEntries(Object.entries(lists).map(([k,list])=>[k,tree(list)]));
+  if(!trees.Lining)throw new Error('The skirt is missing its waist lining');
   /** Refit triangle bounds after CPU skinning. */
   function fit(node) {
     const b=node.box;
@@ -101,15 +121,17 @@ try {
    }
    return false;
   }
-  const candidates={},count=65,firstContact={};
+  const candidates={},count=65,firstContact={},wideVents=[];
   for(const clip of ch.getAnimationClips())for(let j=0;j<count;j++) {
     ch.resetPose();ch.update(0,j*clip.duration/(count-1),{action:clip.name,expression:'neutral'});
     ch.object.updateMatrixWorld(true);
     for(const i of active) source[i][0].getVertexPosition(source[i][1],pt).toArray(positions,i*3);
+    if(!pleatCorners.every(nearTail))wideVents.push([clip.name,j]);
     for(const root of Object.values(trees)) fit(root);
     for(const [a,b] of paired) if(candidate(trees[a],trees[b])) (candidates[`${a}/${b} ${clip.name}`]??=[]).push(j);
   }
-  return {clips:ch.getAnimationClips().length,samplesPerClip:count,pairs:paired.length,firstContact,candidates};
+  return {clips:ch.getAnimationClips().length,samplesPerClip:count,pairs:paired.length,firstContact,candidates,wideVents};
  });
  console.log(JSON.stringify(result));assert.deepEqual(result.candidates,{});
+  assert.deepEqual(result.wideVents,[],'both lower pleats must stay close to the tail');
 }finally{await browser.close();}

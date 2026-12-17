@@ -19,26 +19,47 @@ function weights(p,u) {
   if(vent>=1)return 'TailVent';
   return [...hemWeights(p),'TailVent',vent];
 }
+
+const ventHalfAngle=.49;
+/** Turn the rear pleats in toward the tail and carry the tartan across the return. */
+function returnPleat(p,offset,edge) {
+  const y=p[1],distance=Math.abs(offset);
+  const panel=(1-ease((distance-ventHalfAngle)/.19))*ease((y-711)/20);
+  if(!panel)return {p,warp:0};
+  // Measure the return in the rotating vent frame. Leave room for both sides of
+  // the sweep at mid-height, then tuck the corners behind the narrower tail root.
+  const tuck=ease((y-733)/53);
+  const inset=19*ease((y-749)/46)*offset/ventHalfAngle;
+  const across=63*offset/ventHalfAngle-inset-1.4*tuck;
+  const depth=93-22*tuck+edge;
+  const x=depth*sin(seam)+across*cos(seam),z=4+depth*cos(seam)-across*sin(seam);
+  // Keep the thread spacing as the cloth turns inward, about one repeat per 90 units.
+  return {p:[mix(p[0],x,panel),y,mix(p[2],z,panel)],warp:-panel*inset/90};
+}
 /** Form a continuous outside, rounded turned edge and inside without a solid floor. */
 function section(u,v) {
-  const a=seam+TAU*(u-.5),delta=Math.abs((u-.5)*TAU);
-  const split=1-ease((delta-.53)/.18);
+  const a=seam+TAU*(u-.5);
+  // Offset the cut slightly to center it on an elliptical, rather than circular, waist.
+  const offset=a-seam-.06,f=Math.min(1,Math.abs(offset)/ventHalfAngle);
   const ripple=3.1*cos(3*a-.34)+2.5*sin(7*a+.5)+1.66*cos(13*a);
   const foldHeight=786.5+ripple+3.7*sin(a-.51);
-  const bottom=mix(foldHeight,712.4+1.1*Math.cos(6*delta),split);
-  const turn=PI*Math.max(0,Math.min(1,(v-.45)/.1));
+  // Ease a steep arch into the existing hem without a sharp corner.
+  const bottom=mix(713.6,foldHeight,f**7*(8-7*f));
+  const turn=PI*Math.max(0,Math.min(1,(v-.45)/.1)),edge=1.8*cos(turn);
   const t=Math.min(v,1-v,.45)/.45;
   const y=mix(710.6,bottom,t)+1.65*sin(turn);
   const drape=(y-694)/93;
   const [fold,light]=folds(a,drape);
-  const radial=fold+1.8*cos(turn)+1.65*sin(4*a+2*drape)*drape;
+  const radial=fold+edge+1.65*sin(4*a+2*drape)*drape;
   // The side pleats tuck under the sleeve ends instead of catching the cuffs.
   const side=ease((Math.abs(sin(a))-.72)/.265)*ease((drape-.31)/.62);
   const rx=94+(44+4*drape)*drape+radial-10.5*side;
   const rz=81+(32+3*drape)*drape+radial;
-  return {p:[rx*sin(a),y,4+rz*cos(a)],light,turn,drape};
+  const {p,warp}=returnPleat([rx*sin(a),y,4+rz*cos(a)],offset,edge);
+  const uv=[u*9+.024*sin(6*TAU*u)+warp,1.4-1.28*drape];
+  return {p,uv,light,turn,drape};
 }
-/** Cut a high, bound rear arch for the moving tail, leaving the front hem intact. */
+/** Fit the moving rear opening while leaving the front hem intact. */
 export function skirt(m) {
   // The stationary yoke overlaps the moving cloth rather than shearing a single
   // short strip of fabric through the tail at the far side of a turn.
@@ -51,7 +72,7 @@ export function skirt(m) {
   const at=(u,v)=>samples[Math.round(v*rows)][Math.round(u*cols)];
   m.grid(cols,rows,(u,v)=>at(u,v).p,{
     material,bone:weights,edge:1.02,edgeColor:'#1f1e44',
-    uv:(p,u,v)=>[u*9+.024*sin(6*TAU*u),1.4-1.28*at(u,v).drape],
+    uv:(_,u,v)=>at(u,v).uv,
     paint:(p,u,v)=>{
       const {light,turn,drape}=at(u,v);
       const open=.5+.5*cos(turn);

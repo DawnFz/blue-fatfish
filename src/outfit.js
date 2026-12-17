@@ -1,4 +1,4 @@
-import { blend } from './atelier.js';
+import { blend, spline } from './atelier.js';
 import { shoeMark } from './paint.js';
 import { bow, cuff, dark, knitStrand, milk, navy } from './trim.js';
 
@@ -7,12 +7,28 @@ import { arm } from './arms.js';
 import { skirt } from './skirt.js';
 import { bag, sweater } from './wardrobe.js';
 
-const skin='#ffe4da', woolLine='#695065';
+const skin='#ffe4da', woolLine='#695065', lining='#201f42';
+/** Close the space behind the tail root without putting a floor across the skirt. */
+function underlay(m) {
+  m.loft([[696,62,20,14],[716,80,31,19],[744,75,31,19],[759,58,24,15],[766,.1,.1,10]],{
+    bone:'Hips',paint:lining
+  },48,12);
+}
+/** Meet the lining at a shared ring, without a skin-colored outline inside the skirt. */
+function linedLeg(m,x,thigh,shin) {
+  const profile=[[733,1,1,0,x],[766,34,36,0,x],[792,34,33,0,x],[826,30,30,0,x],[850,27,28,0,x],[859,.1,.1,0,x]];
+  const steps=21,hem=6.6,split=Math.ceil(hem);
+  const rings=Array.from({length:steps+1},(_,i)=>spline(profile,i/steps));
+  const join=spline(profile,hem/steps);
+  m.ringSurface([...rings.slice(0,split),join],{bone:thigh,paint:lining},32);
+  m.ringSurface([join,...rings.slice(split)],{
+    bone:([,y])=>blend(thigh,shin,(y-790)/42),paint:skin,edge:1.08,edgeColor:'#7c505f'
+  },32);
+}
 /** Warmers, cable-knit ribs, separate sole and a miniature embroidered whale. */
 function leg(m,s,mark) {
   const side=s<0?'R':'L', thigh='Thigh'+side, shin='Shin'+side, foot='Foot'+side, x=s*44;
-  const legSkin=([,y])=>blend(thigh,shin,(y-790)/42);
-  m.loft([[733,1,1,0,x],[766,34,36,0,x],[792,34,33,0,x],[826,30,30,0,x],[850,27,28,0,x],[859,.1,.1,0,x]],{bone:legSkin,paint:skin,edge:1.08,edgeColor:'#7c505f'},32,21);
+  linedLeg(m,x,thigh,shin);
   const path=[[814,29],[820,35],[835,33],[844,37],[858,34],[871,37],[882,34],[890,36],[901,28],[905,.1]].map(([y,w])=>[x,y,1,w,w*.96]);
   m.strand(path,{bone:shin,paint:milk,edge:1.11,edgeColor:woolLine,ridge:a=>Math.cos(12*a)*.95},36,30);
   knitStrand(m,path,shin,[-1.85,-.86,0,.89,1.8,2.85],1.75,4.3,1.9);
@@ -27,7 +43,7 @@ function leg(m,s,mark) {
 }
 /** Assemble all garments and accessories around the common rig. */
 export function addOutfit(m) {
-  sweater(m); skirt(m); bag(m); tail(m);
+  sweater(m); skirt(m); underlay(m); bag(m); tail(m);
   const mark=shoeMark();
   for(const s of [-1,1]) { arm(m,s); leg(m,s,mark); }
 }
