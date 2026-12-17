@@ -50,36 +50,48 @@ function yarnMaps() {
 }
 
 /** Slouch the crown slightly off center. All relief uses the same local hat frame. */
-function hatPoint(a,r,h) {
-  const d=184*cos(a)*r, bend=ease(h/159);
+function hatPoint(a,r,h,forward=cos(a)*r) {
+  const d=184*forward, bend=ease(h/159);
   // Pull the front fold over the hair instead of burying the band behind it.
-  const front=ease((cos(a)*r+.07)/.73);
+  const front=ease((forward+.07)/.73);
+  // The forward tilt brings the pole into the flared front panel. Fade the
+  // angle-dependent flare there so that every meridian still meets at one point.
+  const flare=10*sin(a)**2*ease(r/.8);
   return [202*sin(a)*r-14*bend,337-.683*d-.73*h+5*bend+front*(7-17*ease(h/105)),
-    -51+.73*d-.683*h-9*bend+front*(50+10*sin(a)**2)];
+    -51+.73*d-.683*h-9*bend+front*(50+flare)];
 }
-/** Vary the fullness without letting the gathers distort the crown pole. */
+/** Roll the closing stitches up the dome without rotating the ribbed band. */
 function crown(a,q,pad=0) {
   const r=sin(q),h=cos(q),t=ease(r/.55);
   const fold=2.6*sin(5*a+q)+1.55*sin(9*a-q*1.4)+1.3*cos(3*a+q*2.5);
-  const crownDimple=2.8*Math.exp(-((q/.146)**2));
-  const gather=sin(9*a-.64*sin(3*a)+q*6)*1.65*ease(q/.205)*Math.exp(-((q/.38)**2));
+  const crownDimple=1.6*Math.exp(-((q/.146)**2));
+  const gather=sin(9*a-.64*sin(3*a)+q*6)*1.3*ease(q/.205)*Math.exp(-((q/.38)**2));
   const offset=pad+t*fold*(.5+.5*sin(q*2))+gather;
-  return hatPoint(a,r*(1+offset/194),h*(167+offset)-crownDimple);
+  // Rotate the unpadded directions so raised stitches stay on the wool.
+  const roll=.29*(1-ease(q/1.38)),d=r*cos(a);
+  const forward=d*cos(roll)+h*sin(roll),up=h*cos(roll)-d*sin(roll);
+  const radius=1+offset/194;
+  // Blend local height with vertical lift to fill the profile without pushing
+  // the whole cap backward along its slanted axis.
+  const lift=13*ease((up-.22)/.76);
+  const point=hatPoint(a,r*radius,up*(167+offset)+lift-crownDimple,forward*radius);
+  point[1]-=lift;
+  return point;
 }
 
 // Unequal panels alternate a three-strand plait with two-strand rope twists.
 const panels=[
-  [0,3,3.8,.12],[.72,2,4.35,.49],[1.38,3,3.75,.97],[2.12,2,4.45,1.3],
-  [2.77,3,3.6,.38],[3.57,2,4.1,.1],[4.18,3,3.75,1.94],[4.93,2,4.3,.83],[5.55,3,3.9,1.32]
+  [0,3,3.55,.12],[.72,2,4.05,.49],[1.38,3,3.85,.97],[2.12,2,4.8,1.3],
+  [2.77,3,4.35,.38],[3.57,2,4.95,.1],[4.18,3,4.15,1.94],[4.93,2,4.3,.83],[5.55,3,3.6,1.32]
 ];
 /** Carry each column into the gathered top with a natural twist and a small sideways drift. */
 function column(a,q) {
-  return a+.23*cos(q)+.046*sin(3*q+4*a)+.025*cos(6*q-3*a);
+  return a+.17*cos(q)+.032*sin(3*q+4*a)+.018*cos(6*q-3*a);
 }
 /** Sweep a flattened yarn bundle along the fabric, weaving over and under its partners. */
 function braid(m,material,[base,count,turns,phase],strand) {
   const triple=count===3;
-  const start=.05+.018*(1+sin(7*base)),end=1.545;
+  const start=.032+.006*(1+sin(7*base)),end=1.545;
   const rows=84,cols=8;
   const frames=Array.from({length:rows+1},(_,i)=>{
     const t=i/rows,q=start+(end-start)*t;
