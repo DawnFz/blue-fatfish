@@ -1,0 +1,18 @@
+node_modules/
+
+# Keep generated and local workspace data out of source control.
+/release/
+/scratch/
+/work/
+/dist/
+/coverage/
+*.glb
+*.mp4
+*.zip
+*.log
+*.tmp
+__pycache__/
+.env
+.env.*
+Thumbs.db
+.DS_Store

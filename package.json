@@ -1,0 +1,17 @@
+{
+  "name": "blue-fatfish-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node tests/check.mjs && node tests/compare-glb.mjs && node tests/clearance.mjs && node tests/cuffs.mjs && node tests/motion-check.mjs && node tests/verify-static.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.11",
+    "playwright": "1.64.1"
+  }
+}
